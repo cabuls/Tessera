@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#FAF8F5">
+<title>Tessera</title>
+<meta name="claude:search" content="Tessera is a logic puzzle game: place one gem in every row, column and pastel colored region so that no two gems touch, even diagonally. Tap cells to mark crosses or gems, drag to mark many, with undo, a timer, a daily puzzle and practice boards from 6×6 to 10×10. Similar to queens puzzles, star battle and region sudoku style games.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&display=swap">
+<style>
+/* VOICE everyday game, calm and tidy, no fluff
+   IDEA a ceramic mosaic tile set into a warm table: pastel tesserae edged with dark grout
+   PICTURE the live puzzle board, as large as the screen allows
+   COLOUR warm paper ground, ink #1F1D2B, ten pastel regions, gold for a solve, red for clashes
+   TYPE Figtree for everything, tabular figures on the timer
+   LAYOUT one screen: slim top bar, board centred and maximised, controls under it; menu is a single calm column */
+:root{color-scheme:light dark;--bg:light-dark(#FAF8F5,#121117);--ink:light-dark(#1F1D2B,#ECE9F2);--muted:light-dark(#6B6878,#9D9AAB);--panel:light-dark(#F0ECE6,#1E1D26);--line:light-dark(#D9D4CC,#2E2C38);--btn:light-dark(#1F1D2B,#ECE9F2);--btnink:light-dark(#fff,#1F1D2B);--gold:#B8862B}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,.card:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.app{height:100%;display:flex;flex-direction:column;padding:env(safe-area-inset-top,0) max(16px,env(safe-area-inset-right,0)) env(safe-area-inset-bottom,0) max(16px,env(safe-area-inset-left,0))}
+.view{flex:1;min-height:0;display:none;flex-direction:column}
+.view.on{display:flex}
+.bar{display:flex;align-items:center;gap:6px;height:60px;flex:none;width:100%;max-width:720px;margin:0 auto}
+.icon{width:44px;height:44px;border:0;background:none;border-radius:50%;display:grid;place-items:center}
+.icon:hover{background:var(--panel)}
+.bar h1{flex:1;font-size:18px;font-weight:600;margin:0}
+.time{font-variant-numeric:tabular-nums;font-size:18px;font-weight:600;white-space:nowrap;padding-right:4px}
+.time.won{color:var(--gold)}
+.stage{flex:1;min-height:0;display:grid;place-items:center;container-type:size}
+#board{display:block;width:min(100cqw,100cqh,680px);aspect-ratio:1;touch-action:none;border-radius:14px;user-select:none}
+.foot{flex:none;height:128px;display:flex;flex-direction:column;align-items:center;padding-top:20px;gap:14px}
+.row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+.btn{min-height:44px;min-width:110px;padding:0 20px;border-radius:12px;border:1px solid var(--line);background:none;font-weight:500}
+.btn:hover:not(:disabled){background:var(--panel)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.solid{background:var(--btn);color:var(--btnink);border-color:var(--btn);font-weight:600}
+.hint{font-size:13px;color:var(--muted);margin:0;text-align:center}
+.won-msg{font-size:18px;font-weight:600;margin:0}
+.spin{width:28px;height:28px;border:2px solid var(--line);border-top-color:var(--muted);border-radius:50%;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(1turn)}}
+.menu{overflow-y:auto;padding:28px 0 40px}
+.col{width:100%;max-width:520px;margin:0 auto}
+.menu h2{font-size:44px;line-height:1.05;letter-spacing:-.02em;margin:0 0 4px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 28px}
+.card{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-radius:16px;background:var(--panel);padding:18px}
+.card:hover{filter:brightness(.97)}
+.card b{display:block;font-size:17px;font-weight:600}
+.card span{color:var(--muted);font-size:14px}
+.pill{margin-left:auto;background:var(--btn);color:var(--btnink);border-radius:99px;padding:6px 14px;font-weight:600;font-size:14px;white-space:nowrap}
+.menu h3{font-size:17px;margin:30px 0 12px;font-weight:600}
+.sizes{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:12px}
+.sizes .card{display:block}
+.sizes b{font-size:22px}
+details{margin-top:26px;color:var(--muted)}
+summary{cursor:pointer;font-weight:500;padding:8px 0}
+details ul{margin:6px 0 0;padding-left:20px}
+details li{margin:4px 0}
+@media(max-height:560px){.foot{height:auto;padding:10px 0 12px}.foot .hint{display:none}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:3s}}
+</style>
+</head>
+<body>
+<div class="app">
+  <section class="view" id="game" aria-label="Puzzle">
+    <div class="bar">
+      <button class="icon" id="back" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 10H3M3 10l6-6M3 10l6 6"/></svg></button>
+      <h1 id="title">Daily</h1>
+      <span class="time" id="time">0:00</span>
+    </div>
+    <div class="stage"><canvas id="board" aria-label="Puzzle board"></canvas><div class="spin" id="spin" hidden></div></div>
+    <div class="foot" id="foot"></div>
+  </section>
+  <section class="view menu" id="menu" aria-label="Menu">
+    <div class="col">
+      <h2>Tessera</h2>
+      <p class="sub">One gem per row, column and color.</p>
+      <button class="card" id="daily"><div><b>Daily puzzle</b><span id="dailyDate"></span></div><span class="pill" id="dailyPill">Play</span></button>
+      <h3>Practice</h3>
+      <div class="sizes" id="sizes"></div>
+      <details>
+        <summary>How to play</summary>
+        <ul>
+          <li>Place exactly one gem in every row, every column and every colored region.</li>
+          <li>Gems may not touch each other, not even diagonally.</li>
+          <li>Tap a cell once to mark it ×, twice for a gem, three times to clear.</li>
+          <li>Drag across cells to mark many × at once. Drag from a × to erase them.</li>
+          <li>Every puzzle has exactly one solution, reachable by logic alone.</li>
+        </ul>
+      </details>
+    </div>
+  </section>
+</div>
+<script>
+{
+const PAL=['#F6B7A6','#B7D9F7','#C9E4B4','#F3D98B','#D7C3F1','#F2B8D6','#A8E0D7','#E3E1DC','#F7C98E','#B9C2F0'];
+const INK='#1F1D2B',GOLD='#B8862B',RED='#D64545',DAILY=8,SIZES=[6,7,8,9,10];
+const LABEL={6:'Easy',7:'Medium',8:'Hard',9:'Expert',10:'Master'};
+const $=id=>document.getElementById(id);
+
+// ---------- puzzle engine ----------
+const rng=seed=>{let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}};
+const shuffle=(a,r)=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(r()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+function placement(n,r){const s=[],used=[];
+  const go=k=>{if(k===n)return true;for(const c of shuffle([...Array(n).keys()],r)){if(used[c]||(k>0&&Math.abs(c-s[k-1])<2))continue;used[c]=true;s[k]=c;if(go(k+1))return true;used[c]=false}return false};
+  go(0);return s}
+function grow(n,sol,r){const reg=new Array(n*n).fill(-1),w=[];
+  for(let i=0;i<n;i++){reg[i*n+sol[i]]=i;w.push(.15+r()**2)}
+  for(let left=n*n-n;left>0;left--){const cand=[];let tot=0;
+    for(let p=0;p<n*n;p++){if(reg[p]>=0)continue;const y=p/n|0,x=p%n;
+      for(const[dy,dx]of[[1,0],[-1,0],[0,1],[0,-1]]){const yy=y+dy,xx=x+dx;if(yy<0||xx<0||yy>=n||xx>=n)continue;const g=reg[yy*n+xx];if(g>=0){cand.push(p,g);tot+=w[g]}}}
+    let v=r()*tot,k=cand.length-2;
+    for(let i=0;i<cand.length;i+=2){v-=w[cand[i+1]];if(v<=0){k=i;break}}
+    reg[cand[k]]=cand[k+1]}
+  return reg}
+function countSolutions(n,reg,lim){let cnt=0;const cu=[],ru=[];
+  const go=(y,prev)=>{if(y===n){cnt++;return}for(let x=0;x<n;x++){if(cu[x])continue;const g=reg[y*n+x];if(ru[g]||(y>0&&Math.abs(x-prev)<2))continue;cu[x]=ru[g]=true;go(y+1,x);cu[x]=ru[g]=false;if(cnt>=lim)return}};
+  go(0,-9);return cnt}
+function generate(n,seed){const r=rng(seed);for(;;){const s=placement(n,r),g=grow(n,s,r);if(countSolutions(n,g,2)===1)return{n,reg:g,sol:s}}}
+function conflicts(p,m){const n=p.n,gems=[],bad=new Set();m.forEach((v,i)=>v===2&&gems.push(i));
+  for(let i=0;i<gems.length;i++)for(let j=i+1;j<gems.length;j++){const a=gems[i],b=gems[j],ay=a/n|0,ax=a%n,by=b/n|0,bx=b%n;
+    if(ay===by||ax===bx||p.reg[a]===p.reg[b]||(Math.abs(ay-by)<=1&&Math.abs(ax-bx)<=1)){bad.add(a);bad.add(b)}}
+  return bad}
+
+// ---------- storage (best effort) ----------
+const store={get(k){try{const v=localStorage.getItem('tessera.'+k);return v==null?null:+v}catch(e){return null}},
+  set(k,v){try{localStorage.setItem('tessera.'+k,String(v))}catch(e){}}};
+const today=()=>{const d=new Date();return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+const fmt=ms=>{const s=Math.floor(ms/1000);return s>=3600?`${s/3600|0}:${String(s/60%60|0).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`:`${s/60|0}:${String(s%60).padStart(2,'0')}`};
+const niceDate=(iso,long)=>new Date(iso+'T12:00:00').toLocaleDateString(undefined,long?{weekday:'long',month:'short',day:'numeric'}:{month:'short',day:'numeric'});
+
+// ---------- state ----------
+let S={view:'game',mode:{daily:today()},p:null,marks:[],solved:false,newBest:false,acc:0};
+let undo=[],since=0,running=false,born=new Map(),winAt=0,raf=0,gen=0;
+const now=()=>performance.now();
+const elapsed=()=>S.acc+(running?now()-since:0);
+
+function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;undo=[];born.clear();winAt=0;show('game');
+  const n=mode.daily?DAILY:mode.size,seed=mode.daily?+mode.daily.replace(/-/g,'')*7919:(Math.random()*2**31)|0,my=++gen;
+  $('spin').hidden=false;$('board').hidden=true;renderFoot();renderBar();
+  setTimeout(()=>{const p=generate(n,seed);if(my!==gen)return;S.p=p;S.marks=new Array(n*n).fill(0);
+    $('spin').hidden=true;$('board').hidden=false;start();renderFoot();resize()},30)}
+function start(){if(!running&&!S.solved&&S.p&&S.view==='game'&&!document.hidden){running=true;since=now()}}
+function pause(){if(running){S.acc+=now()-since;running=false}}
+
+function setMarks(m){S.marks=m;const t=now();m.forEach((v,i)=>{if(v===2&&!born.has(i))born.set(i,t);if(v!==2)born.delete(i)});
+  if(m.filter(v=>v===2).length===S.p.n&&conflicts(S.p,m).size===0)win();
+  renderFoot();kick()}
+function push(){undo.push(S.marks.slice());if(undo.length>500)undo.shift()}
+function tap(i){if(S.solved||!S.p)return;push();const m=S.marks.slice();m[i]=(m[i]+1)%3;try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}setMarks(m)}
+let paint=null;
+function dragStart(i){if(S.solved||!S.p)return;push();paint=S.marks[i]===1?0:1;dragOver(i)}
+function dragOver(i){if(paint==null||S.marks[i]===2||S.marks[i]===paint)return;const m=S.marks.slice();m[i]=paint;setMarks(m)}
+function win(){pause();S.solved=true;winAt=now();const ms=S.acc;
+  if(S.mode.daily){if(store.get('daily.'+S.mode.daily)==null)store.set('daily.'+S.mode.daily,ms)}
+  else{const k='best.'+S.mode.size,old=store.get(k);if(old==null||ms<old){store.set(k,ms);S.newBest=true}}
+  renderBar()}
+
+// ---------- drawing ----------
+const cv=$('board'),ctx=cv.getContext('2d');
+const isDark=()=>{const m=getComputedStyle(document.body).backgroundColor.match(/\d+/g);return!!m&&(+m[0]+ +m[1]+ +m[2])<300};
+const mix=(a,b,t)=>{const pa=[1,3,5].map(i=>parseInt(a.slice(i,i+2),16)),pb=[1,3,5].map(i=>parseInt(b.slice(i,i+2),16));return'#'+pa.map((v,i)=>Math.round(v+(pb[i]-v)*t).toString(16).padStart(2,'0')).join('')};
+function sparkle(x,y,r,col){const k=.22;ctx.save();ctx.translate(x,y);ctx.scale(r,r);ctx.beginPath();ctx.moveTo(0,-1);ctx.quadraticCurveTo(k,-k,1,0);ctx.quadraticCurveTo(k,k,0,1);ctx.quadraticCurveTo(-k,k,-1,0);ctx.quadraticCurveTo(-k,-k,0,-1);ctx.fillStyle=col;ctx.fill();ctx.restore()}
+function draw(){raf=0;const p=S.p;if(!p||cv.hidden)return;const n=p.n,W=cv.width,cs=W/n,dpr=W/cv.clientWidth,t=now();
+  const dark=isDark(),pal=dark?PAL.map(c=>mix(c,'#3A3744',.18)):PAL;
+  const wp=S.solved?Math.min(1,(t-winAt)/700):0;let busy=wp>0&&wp<1;
+  const rows=new Array(n).fill(0),cols=rows.slice(),regs=rows.slice();
+  S.marks.forEach((v,i)=>{if(v===2){rows[i/n|0]++;cols[i%n]++;regs[p.reg[i]]++}});
+  const bad=conflicts(p,S.marks);
+  for(let i=0;i<n*n;i++){const y=i/n|0,x=i%n,X=x*cs,Y=y*cs;let c=pal[p.reg[i]%10];if(wp)c=mix(c,'#ffffff',.2*wp);
+    ctx.fillStyle=c;ctx.fillRect(X,Y,cs+.5,cs+.5);
+    if(!S.solved&&(rows[y]>1||cols[x]>1||regs[p.reg[i]]>1)){ctx.save();ctx.beginPath();ctx.rect(X,Y,cs,cs);ctx.clip();ctx.strokeStyle='rgba(214,69,69,.35)';ctx.lineWidth=cs*.06;
+      for(let d=-cs;d<cs;d+=cs/4){ctx.beginPath();ctx.moveTo(X+d,Y+cs);ctx.lineTo(X+d+cs,Y);ctx.stroke()}ctx.restore()}}
+  ctx.strokeStyle='rgba(31,29,43,.18)';ctx.lineWidth=1*dpr;ctx.beginPath();
+  for(let k=1;k<n;k++){ctx.moveTo(k*cs,0);ctx.lineTo(k*cs,W);ctx.moveTo(0,k*cs);ctx.lineTo(W,k*cs)}ctx.stroke();
+  ctx.strokeStyle=INK;ctx.lineWidth=2.5*dpr;ctx.lineCap='square';ctx.beginPath();
+  for(let y=0;y<n;y++)for(let x=0;x<n;x++){const g=p.reg[y*n+x];
+    if(x+1<n&&p.reg[y*n+x+1]!==g){ctx.moveTo((x+1)*cs,y*cs);ctx.lineTo((x+1)*cs,(y+1)*cs)}
+    if(y+1<n&&p.reg[(y+1)*n+x]!==g){ctx.moveTo(x*cs,(y+1)*cs);ctx.lineTo((x+1)*cs,(y+1)*cs)}}
+  ctx.stroke();ctx.lineWidth=5*dpr;ctx.strokeRect(0,0,W,W);
+  for(let i=0;i<n*n;i++){const cx=(i%n+.5)*cs,cy=((i/n|0)+.5)*cs,v=S.marks[i];
+    if(v===1){const d=cs*.11;ctx.strokeStyle='rgba(31,29,43,.55)';ctx.lineWidth=Math.max(1.5*dpr,cs*.045);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-d,cy-d);ctx.lineTo(cx+d,cy+d);ctx.moveTo(cx-d,cy+d);ctx.lineTo(cx+d,cy-d);ctx.stroke()}
+    else if(v===2){const age=(t-(born.get(i)??0))/320;if(age<1)busy=true;
+      const s=age<1?.3+.7*(1-Math.exp(-age*6))+.12*Math.sin(age*Math.PI)*(1-age):1;
+      const col=bad.has(i)&&!S.solved?RED:(wp?mix(INK,GOLD,wp):INK);sparkle(cx,cy,cs*.34*s,col)}}
+  if(busy)kick()}
+const kick=()=>{if(!raf)raf=requestAnimationFrame(draw)};
+function resize(){const w=cv.clientWidth;if(!w)return;const dpr=Math.min(3,devicePixelRatio||1),px=Math.round(w*dpr);if(cv.width!==px){cv.width=cv.height=px}kick()}
+const ro=new ResizeObserver(resize);ro.observe(cv);
+const themeObs=new MutationObserver(kick);themeObs.observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',kick);
+
+// ---------- input ----------
+const cellAt=e=>{const r=cv.getBoundingClientRect(),n=S.p.n,x=Math.floor((e.clientX-r.left)/r.width*n),y=Math.floor((e.clientY-r.top)/r.height*n);return x>=0&&y>=0&&x<n&&y<n?y*n+x:null};
+let down=null;
+cv.addEventListener('pointerdown',e=>{if(!S.p||down)return;const c=cellAt(e);if(c==null)return;down={id:e.pointerId,start:c,last:c,drag:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
+cv.addEventListener('pointermove',e=>{if(!down||e.pointerId!==down.id)return;const c=cellAt(e);if(c==null||c===down.last)return;if(!down.drag){down.drag=true;dragStart(down.start)}dragOver(c);down.last=c});
+const up=e=>{if(!down||e.pointerId!==down.id)return;if(!down.drag&&e.type==='pointerup')tap(down.start);paint=null;down=null};
+cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
+document.addEventListener('keydown',e=>{if(S.view==='game'&&(e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();doUndo()}});
+
+// ---------- views ----------
+function doUndo(){if(S.solved||!undo.length)return;setMarks(undo.pop())}
+function doClear(){if(S.solved||S.marks.every(v=>!v))return;push();setMarks(S.marks.map(()=>0))}
+function renderBar(){$('title').textContent=S.mode.daily?'Daily · '+niceDate(S.mode.daily):`${S.mode.size}×${S.mode.size}`;$('time').classList.toggle('won',S.solved);tick()}
+function renderFoot(){const f=$('foot');
+  if(S.solved){f.innerHTML=`<p class="won-msg">${S.newBest&&!S.mode.daily?'New best · ':'Solved in '}${fmt(S.acc)}</p><div class="row"><button class="btn" data-a="menu">Menu</button><button class="btn solid" data-a="next">${S.mode.daily?'Practice '+DAILY+'×'+DAILY:'Next puzzle'}</button></div>`}
+  else f.innerHTML=`<div class="row"><button class="btn" data-a="undo" ${undo.length?'':'disabled'}>Undo</button><button class="btn" data-a="clear" ${S.marks.some(v=>v)?'':'disabled'}>Clear</button></div><p class="hint">Tap: × → gem → clear · Drag: mark ×</p>`}
+$('foot').addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;
+  if(a==='undo')doUndo();else if(a==='clear')doClear();else if(a==='menu')show('menu');
+  else if(a==='next')open({size:S.mode.daily?DAILY:S.mode.size})});
+function renderMenu(){const d=today(),t=store.get('daily.'+d);
+  $('dailyDate').textContent=`${niceDate(d,true)} · ${DAILY}×${DAILY}`;$('dailyPill').textContent=t==null?'Play':'✓ '+fmt(t);
+  $('sizes').innerHTML=SIZES.map(s=>{const b=store.get('best.'+s);return`<button class="card" data-s="${s}"><b>${s}×${s}</b><span>${b==null?LABEL[s]:'Best '+fmt(b)}</span></button>`}).join('')}
+$('sizes').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)open({size:+b.dataset.s})});
+$('daily').addEventListener('click',()=>{const d=today();if(S.mode.daily===d&&S.p&&!S.solved)show('game');else open({daily:d})});
+$('back').addEventListener('click',()=>show('menu'));
+function show(v){S.view=v;$('game').classList.toggle('on',v==='game');$('menu').classList.toggle('on',v==='menu');
+  if(v==='menu'){pause();renderMenu()}else{start();renderBar();resize()}}
+function tick(){$('time').textContent=fmt(elapsed())}
+setInterval(()=>{if(S.view==='game')tick()},250);
+document.addEventListener('visibilitychange',()=>{document.hidden?pause():start()});
+
+// ---------- boot / hot reload ----------
+function boot(d){
+  if(d&&d.p&&d.marks){S={...S,...d};undo=[];S.marks.forEach((v,i)=>v===2&&born.set(i,-1e9));if(S.solved)winAt=-1e9;
+    show(S.view==='menu'?'menu':'game');$('spin').hidden=true;$('board').hidden=false;renderFoot();renderBar();resize()}
+  else open({daily:today()})}
+window.claude?.hot?.snapshot?.(()=>({view:S.view,mode:S.mode,p:S.p,marks:S.marks,solved:S.solved,newBest:S.newBest,acc:elapsed()}));
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
+}
+</script>
+</body>
+</html>
