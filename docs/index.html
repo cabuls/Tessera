@@ -161,9 +161,11 @@ function connectedWithout(n,reg,g,skip){const cells=[];for(let p=0;p<n*n;p++)if(
   while(st.length){const p=st.pop(),y=p/n|0,x=p%n;for(const d of [[1,0],[-1,0],[0,1],[0,-1]]){const yy=y+d[0],xx=x+d[1];if(yy<0||xx<0||yy>=n||xx>=n)continue;const q=yy*n+xx;if(q!==skip&&reg[q]===g&&!seen.has(q)){seen.add(q);st.push(q)}}}
   return seen.size===cells.length}
 // Grow random regions, then nudge single cells until only the intended solution remains.
+// Boards with too many one-square regions (free animals) are thrown away: at most 1 up to 7×7, 2 from 8×8.
 function generate(n,seed){const r=rng(seed);
   for(;;){const sol=placement(n,r),reg=grow(n,sol,r),seeds=new Set(sol.map((c,i)=>i*n+c));
-    for(let it=0;it<n*n;it++){const alt=altSolution(n,reg,sol);if(!alt)return{n,reg,sol};
+    for(let it=0;it<n*n;it++){const alt=altSolution(n,reg,sol);
+      if(!alt){const size=new Array(n).fill(0);reg.forEach(g=>size[g]++);if(size.filter(c=>c===1).length<=(n<=7?1:2))return{n,reg,sol};break}
       let done=false;
       for(const p of shuffle(alt.map((c,y)=>y*n+c).filter(p=>!seeds.has(p)),r)){const g=reg[p],y=p/n|0,x=p%n;
         for(const d of shuffle([[1,0],[-1,0],[0,1],[0,-1]],r)){const yy=y+d[0],xx=x+d[1];if(yy<0||xx<0||yy>=n||xx>=n)continue;const h=reg[yy*n+xx];
