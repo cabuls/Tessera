@@ -105,6 +105,7 @@ details li{margin:4px 0}
         <div class="stackrow"><span>Piece</span><div class="seg" id="pieces"></div></div>
         <div><span>Auto ×<br><small style="color:var(--muted)">Mark cells each piece rules out</small></span><label class="sw"><input type="checkbox" id="autoxMenu"><i></i></label></div>
         <div><span>Show timer<br><small style="color:var(--muted)">Your time still shows when you finish</small></span><label class="sw"><input type="checkbox" id="timerMenu"><i></i></label></div>
+        <div><span>Only allow correct animals<br><small style="color:var(--muted)">Animals can only go where the solution needs them, so you can't get stuck</small></span><label class="sw"><input type="checkbox" id="strictMenu"><i></i></label></div>
       </div>
       <details>
         <summary>How to play</summary>
@@ -113,6 +114,7 @@ details li{margin:4px 0}
           <li>Animals may not touch each other, not even diagonally.</li>
           <li>Tap a cell once to mark it ×, twice for an animal, three times to clear.</li>
           <li>Drag across cells to mark many × at once. Drag from a × to erase them.</li>
+          <li>With “Only allow correct animals” on (the default), an animal tapped onto a wrong square is refused and the square flashes red.</li>
           <li>Hint fixes a mistake if you have one, otherwise it places one correct animal. Solves with hints don't count toward best times.</li>
           <li>Every puzzle has exactly one solution, reachable by logic alone. If a color, row or column runs out of room, it gets hatched: one of your animals is in the wrong spot.</li>
           <li>Pick your animal and turn the timer or Auto × on or off under Settings.</li>
@@ -217,7 +219,7 @@ const niceDate=(iso,long)=>new Date(iso+'T12:00:00').toLocaleDateString(undefine
 
 // ---------- state ----------
 let S={view:'game',mode:{daily:today()},p:null,marks:[],solved:false,newBest:false,acc:0,hints:0};
-let piece=store.get('piece')||'cow',autoX=store.get('autox')==='1',showTimer=store.get('timer')!=='0';
+let piece=store.get('piece')||'cow',autoX=store.get('autox')==='1',showTimer=store.get('timer')!=='0',strict=store.get('strict')!=='0';
 let undo=[],since=0,running=false,born=new Map(),winAt=0,raf=0,gen=0,flash=null,msgTimer=0;
 const now=()=>performance.now();
 const elapsed=()=>S.acc+(running?now()-since:0);
@@ -234,7 +236,9 @@ function setMarks(m){S.marks=m;checkDead();const t=now();m.forEach((v,i)=>{if(v=
   if(m.filter(v=>v===2).length===S.p.n&&conflicts(S.p,m).size===0)win();
   renderFoot();kick()}
 function push(){undo.push(S.marks.slice());if(undo.length>500)undo.shift()}
-function tap(i){if(S.solved||!S.p)return;push();const m=S.marks.slice();m[i]=(m[i]+1)%3;try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}setMarks(m)}
+function tap(i){if(S.solved||!S.p)return;push();const m=S.marks.slice(),n=S.p.n;m[i]=(m[i]+1)%3;
+  if(m[i]===2&&strict&&S.p.sol[i/n|0]!==i%n){m[i]=0;flash={i,t:now(),bad:true};try{navigator.vibrate&&navigator.vibrate([30,40,30])}catch(e){}setMarks(m);say('An animal can’t go there.');return}
+  try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}setMarks(m)}
 let paint=null;
 function dragStart(i){if(S.solved||!S.p)return;push();paint=S.marks[i]===1?0:1;dragOver(i)}
 function dragOver(i){if(paint==null||S.marks[i]===2||S.marks[i]===paint)return;const m=S.marks.slice();m[i]=paint;setMarks(m)}
@@ -409,6 +413,7 @@ document.addEventListener('keydown',e=>{if(S.view==='game'&&(e.ctrlKey||e.metaKe
 function doUndo(){if(S.solved||!undo.length)return;setMarks(undo.pop())}
 function doClear(){if(S.solved||S.marks.every(v=>!v))return;push();setMarks(S.marks.map(()=>0))}
 function setAutoX(on){autoX=on;store.set('autox',on?1:0);for(const id of ['autox','autoxMenu']){const el=$(id);if(el)el.checked=on}kick()}
+function setStrict(on){strict=on;store.set('strict',on?1:0);$('strictMenu').checked=on}
 function setTimer(on){showTimer=on;store.set('timer',on?1:0);$('time').style.visibility=on?'':'hidden';$('timerMenu').checked=on}
 function setPiece(k){piece=k;store.set('piece',k);document.querySelectorAll('#pieces button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===k));kick()}
 function renderBar(){$('title').textContent=S.mode.daily?'Daily · '+niceDate(S.mode.daily):`${S.mode.size}×${S.mode.size}`;$('time').classList.toggle('won',S.solved);tick()}
@@ -433,6 +438,7 @@ $('pieces').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if
 $('pieces').innerHTML=PIECES.map(q=>`<button data-p="${q[0]}"><canvas width="76" height="76"></canvas>${q[1]}</button>`).join('');
 document.querySelectorAll('#pieces button').forEach(b=>{const c=b.querySelector('canvas').getContext('2d');drawPiece(c,38,40,30,'',b.dataset.p)});
 $('timerMenu').addEventListener('change',e=>setTimer(e.target.checked));setTimer(showTimer);
+$('strictMenu').addEventListener('change',e=>setStrict(e.target.checked));setStrict(strict);
 function show(v){S.view=v;$('game').classList.toggle('on',v==='game');$('menu').classList.toggle('on',v==='menu');
   if(v==='menu'){pause();renderMenu()}else{start();renderBar();resize()}}
 function tick(){$('time').textContent=fmt(elapsed())}
