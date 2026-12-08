@@ -18,6 +18,7 @@
 :root{color-scheme:light dark;--bg:light-dark(#FAF8F5,#121117);--ink:light-dark(#1F1D2B,#ECE9F2);--muted:light-dark(#6B6878,#9D9AAB);--panel:light-dark(#F0ECE6,#1E1D26);--line:light-dark(#D9D4CC,#2E2C38);--btn:light-dark(#1F1D2B,#ECE9F2);--btnink:light-dark(#fff,#1F1D2B);--gold:#B8862B}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Figtree,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit;cursor:pointer}
@@ -31,6 +32,8 @@ button:focus-visible,.card:focus-visible,.sw input:focus-visible+i{outline:2px s
 .bar h1{flex:1;font-size:18px;font-weight:600;margin:0}
 .time{font-variant-numeric:tabular-nums;font-size:18px;font-weight:600;white-space:nowrap;padding-right:4px}
 .time.won{color:var(--gold)}
+.time.pen{color:#E03B3B;transition:none}
+.time{transition:color .6s}
 .stage{flex:1;min-height:0;display:grid;place-items:center;container-type:size;position:relative}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #board{display:block;width:min(100cqw,100cqh,720px);aspect-ratio:1;touch-action:none;border-radius:14px;user-select:none}
@@ -97,6 +100,7 @@ details li{margin:4px 0}
     <div class="col">
       <h2>Tessera</h2>
       <p class="sub">One animal per row, column and color.</p>
+      <button class="card" id="resume" hidden style="margin-bottom:12px"><div><b>Continue puzzle</b><span id="resumeInfo"></span></div><span class="pill">Resume</span></button>
       <button class="card" id="daily"><div><b>Daily puzzle</b><span id="dailyDate"></span></div><span class="pill" id="dailyPill">Play</span></button>
       <h3>Practice</h3>
       <div class="sizes" id="sizes"></div>
@@ -105,7 +109,7 @@ details li{margin:4px 0}
         <div class="stackrow"><span>Piece</span><div class="seg" id="pieces"></div></div>
         <div><span>Auto ×<br><small style="color:var(--muted)">Mark cells each piece rules out</small></span><label class="sw"><input type="checkbox" id="autoxMenu"><i></i></label></div>
         <div><span>Show timer<br><small style="color:var(--muted)">Your time still shows when you finish</small></span><label class="sw"><input type="checkbox" id="timerMenu"><i></i></label></div>
-        <div><span>Only allow correct animals<br><small style="color:var(--muted)">Animals can only go where the solution needs them, so you can't get stuck</small></span><label class="sw"><input type="checkbox" id="strictMenu"><i></i></label></div>
+        <div><span>Only allow correct animals<br><small style="color:var(--muted)">Wrong guesses get a red × and add 10 seconds, so you can't get stuck</small></span><label class="sw"><input type="checkbox" id="strictMenu"><i></i></label></div>
       </div>
       <details>
         <summary>How to play</summary>
@@ -114,7 +118,7 @@ details li{margin:4px 0}
           <li>Animals may not touch each other, not even diagonally.</li>
           <li>Tap a cell once to mark it ×, twice for an animal, three times to clear.</li>
           <li>Drag across cells to mark many × at once. Drag from a × to erase them.</li>
-          <li>With “Only allow correct animals” on (the default), an animal tapped onto a wrong square is refused and the square flashes red.</li>
+          <li>With “Only allow correct animals” on (the default), an animal tapped onto a wrong square is refused: the square gets a red × and 10 seconds are added to your time.</li>
           <li>Hint fixes a mistake if you have one, otherwise it places one correct animal. Solves with hints don't count toward best times.</li>
           <li>Every puzzle has exactly one solution, reachable by logic alone. If a color, row or column runs out of room, it gets hatched: one of your animals is in the wrong spot.</li>
           <li>Pick your animal and turn the timer or Auto × on or off under Settings.</li>
@@ -218,13 +222,13 @@ const fmt=ms=>{const s=Math.floor(ms/1000);return s>=3600?`${s/3600|0}:${String(
 const niceDate=(iso,long)=>new Date(iso+'T12:00:00').toLocaleDateString(undefined,long?{weekday:'long',month:'short',day:'numeric'}:{month:'short',day:'numeric'});
 
 // ---------- state ----------
-let S={view:'game',mode:{daily:today()},p:null,marks:[],solved:false,newBest:false,acc:0,hints:0};
+let S={view:'game',mode:{daily:today()},p:null,marks:[],solved:false,newBest:false,acc:0,hints:0,misses:0};
 let piece=store.get('piece')||'cow',autoX=store.get('autox')==='1',showTimer=store.get('timer')!=='0',strict=store.get('strict')!=='0';
 let undo=[],since=0,running=false,born=new Map(),winAt=0,raf=0,gen=0,flash=null,msgTimer=0;
 const now=()=>performance.now();
 const elapsed=()=>S.acc+(running?now()-since:0);
 
-function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;S.hints=0;undo=[];born.clear();winAt=0;flash=null;cel=null;fxClear();wasDead=false;clearTimeout(msgTimer);if($('msg'))$('msg').textContent='';show('game');
+function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;S.hints=0;S.misses=0;undo=[];born.clear();winAt=0;flash=null;cel=null;fxClear();wasDead=false;clearTimeout(msgTimer);if($('msg'))$('msg').textContent='';show('game');
   const n=mode.daily?DAILY:mode.size,seed=mode.daily?+mode.daily.replace(/-/g,'')*7919:(Math.random()*2**31)|0,my=++gen;
   $('spin').hidden=false;$('board').hidden=true;renderFoot();renderBar();
   requestPuzzle(n,seed,p=>{if(my!==gen)return;S.p=p;S.marks=new Array(n*n).fill(0);
@@ -236,12 +240,13 @@ function setMarks(m){S.marks=m;checkDead();const t=now();m.forEach((v,i)=>{if(v=
   if(m.filter(v=>v===2).length===S.p.n&&conflicts(S.p,m).size===0)win();
   renderFoot();kick()}
 function push(){undo.push(S.marks.slice());if(undo.length>500)undo.shift()}
-function tap(i){if(S.solved||!S.p)return;push();const m=S.marks.slice(),n=S.p.n;m[i]=(m[i]+1)%3;
-  if(m[i]===2&&strict&&S.p.sol[i/n|0]!==i%n){m[i]=0;flash={i,t:now(),bad:true};try{navigator.vibrate&&navigator.vibrate([30,40,30])}catch(e){}setMarks(m);say('An animal can’t go there.');return}
+function tap(i){if(S.solved||!S.p||S.marks[i]===3)return;push();const m=S.marks.slice(),n=S.p.n;m[i]=(m[i]+1)%3;
+  if(m[i]===2&&strict&&S.p.sol[i/n|0]!==i%n){m[i]=3;S.acc+=10000;S.misses++;flash={i,t:now(),bad:true};try{navigator.vibrate&&navigator.vibrate([30,40,30])}catch(e){}
+    const tm=$('time');tm.classList.add('pen');tick();setTimeout(()=>tm.classList.remove('pen'),700);setMarks(m);say('Wrong spot: +10 seconds.');return}
   try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}setMarks(m)}
 let paint=null;
 function dragStart(i){if(S.solved||!S.p)return;push();paint=S.marks[i]===1?0:1;dragOver(i)}
-function dragOver(i){if(paint==null||S.marks[i]===2||S.marks[i]===paint)return;const m=S.marks.slice();m[i]=paint;setMarks(m)}
+function dragOver(i){if(paint==null||S.marks[i]===2||S.marks[i]===3||S.marks[i]===paint)return;const m=S.marks.slice();m[i]=paint;setMarks(m)}
 function win(){pause();S.solved=true;winAt=now();const ms=S.acc;S.cheer=pickCheer();
   if(S.mode.daily){if(num('daily.'+S.mode.daily)==null)store.set('daily.'+S.mode.daily,ms)}
   else if(!S.hints){const k='best.'+S.mode.size,old=num(k);if(old==null||ms<old){store.set(k,ms);S.newBest=true}}
@@ -342,7 +347,8 @@ function draw(){raf=0;const p=S.p;if(!p||cv.hidden)return;const n=p.n,W=cv.width
     if(y+1<n&&p.reg[(y+1)*n+x]!==g){ctx.moveTo(x*cs,(y+1)*cs);ctx.lineTo((x+1)*cs,(y+1)*cs)}}
   ctx.stroke();ctx.lineWidth=5*dpr;ctx.strokeRect(0,0,W,W);
   for(let i=0;i<n*n;i++){const cx=(i%n+.5)*cs,cy=((i/n|0)+.5)*cs,v=S.marks[i];
-    if(v===1||(v===0&&out&&out[i])){const d=cs*.11,lt=lum(PAL[colOf(p.reg[i])])<.3;ctx.strokeStyle=lt?(v===1?'rgba(255,255,255,.85)':'rgba(255,255,255,.42)'):(v===1?'rgba(20,18,30,.75)':'rgba(20,18,30,.36)');ctx.lineWidth=Math.max(1.5*dpr,cs*.05);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-d,cy-d);ctx.lineTo(cx+d,cy+d);ctx.moveTo(cx-d,cy+d);ctx.lineTo(cx+d,cy-d);ctx.stroke()}
+    if(v===1||(v===0&&out&&out[i])){const d=cs*.11,lt=lum(PAL[colOf(p.reg[i])])<.3;ctx.strokeStyle=lt?'rgba(255,255,255,.85)':'rgba(20,18,30,.75)';ctx.lineWidth=Math.max(1.5*dpr,cs*.05);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-d,cy-d);ctx.lineTo(cx+d,cy+d);ctx.moveTo(cx-d,cy+d);ctx.lineTo(cx+d,cy-d);ctx.stroke()}
+    else if(v===3){const d=cs*.2;ctx.lineCap='round';for(const[col,w]of[['#fff',cs*.16],[RED,cs*.09]]){ctx.strokeStyle=col;ctx.lineWidth=w;ctx.beginPath();ctx.moveTo(cx-d,cy-d);ctx.lineTo(cx+d,cy+d);ctx.moveTo(cx-d,cy+d);ctx.lineTo(cx+d,cy-d);ctx.stroke()}}
     else if(v===2){const age=(t-(born.get(i)??0))/320;if(age<1)busy=true;
       const s=age<1?.3+.7*(1-Math.exp(-age*6))+.12*Math.sin(age*Math.PI)*(1-age):1;
       let dy=0,rot=0,sc=1;
@@ -410,29 +416,31 @@ cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 document.addEventListener('keydown',e=>{if(S.view==='game'&&(e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();doUndo()}});
 
 // ---------- views ----------
-function doUndo(){if(S.solved||!undo.length)return;setMarks(undo.pop())}
-function doClear(){if(S.solved||S.marks.every(v=>!v))return;push();setMarks(S.marks.map(()=>0))}
+function doUndo(){if(S.solved||!undo.length)return;const prev=undo.pop(),cur=S.marks;setMarks(prev.map((v,i)=>cur[i]===3?3:v))}
+function doClear(){if(S.solved||S.marks.every(v=>!v||v===3))return;push();setMarks(S.marks.map(v=>v===3?3:0))}
 function setAutoX(on){autoX=on;store.set('autox',on?1:0);for(const id of ['autox','autoxMenu']){const el=$(id);if(el)el.checked=on}kick()}
 function setStrict(on){strict=on;store.set('strict',on?1:0);$('strictMenu').checked=on}
 function setTimer(on){showTimer=on;store.set('timer',on?1:0);$('time').style.visibility=on?'':'hidden';$('timerMenu').checked=on}
 function setPiece(k){piece=k;store.set('piece',k);document.querySelectorAll('#pieces button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===k));kick()}
 function renderBar(){$('title').textContent=S.mode.daily?'Daily · '+niceDate(S.mode.daily):`${S.mode.size}×${S.mode.size}`;$('time').classList.toggle('won',S.solved);tick()}
-function renderFoot(){const f=$('foot'),hs=S.hints?` · ${S.hints} hint${S.hints>1?'s':''}`:'';
+function renderFoot(){const f=$('foot'),hs=(S.hints?` · ${S.hints} hint${S.hints>1?'s':''}`:'')+(S.misses?` · ${S.misses} miss${S.misses>1?'es':''} (+${S.misses*10}s)`:'');
   if(S.solved){f.innerHTML=`<p class="won-msg"></p><p class="won-sub">${S.newBest?'New best · ':'Solved in '}${fmt(S.acc)}${hs}</p><div class="row"><button class="btn" data-a="menu">Menu</button><button class="btn solid" data-a="next">${S.mode.daily?'Practice '+DAILY+'×'+DAILY:'Next puzzle'}</button></div>`;f.querySelector('.won-msg').textContent=S.cheer||'Solved!';return}
   const keep=$('msg')?.textContent||'';
-  f.innerHTML=`<div class="row"><button class="btn" data-a="undo" ${undo.length?'':'disabled'}>Undo</button><button class="btn" data-a="clear" ${S.marks.some(v=>v)?'':'disabled'}>Clear</button><button class="btn" data-a="hint" ${S.p?'':'disabled'}>Hint</button></div>
+  f.innerHTML=`<div class="row"><button class="btn" data-a="undo" ${undo.length?'':'disabled'}>Undo</button><button class="btn" data-a="clear" ${S.marks.some(v=>v===1||v===2)?'':'disabled'}>Clear</button><button class="btn" data-a="hint" ${S.p?'':'disabled'}>Hint</button></div>
     <div class="row"><button class="btn menu-btn" data-a="menu"><svg width="18" height="18" viewBox="0 0 18 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 4.5h12M3 9h12M3 13.5h12"/></svg>Menu</button><label class="sw"><input type="checkbox" id="autox" ${autoX?'checked':''}><i></i>Auto ×</label></div><p class="msg" id="msg"></p>`;
   $('msg').textContent=keep;$('autox').addEventListener('change',e=>setAutoX(e.target.checked))}
 $('foot').addEventListener('click',e=>{const a=e.target.closest('[data-a]')?.dataset.a;
   if(a==='undo')doUndo();else if(a==='clear')doClear();else if(a==='hint')hint();else if(a==='menu')show('menu');
   else if(a==='next')open({size:S.mode.daily?DAILY:S.mode.size})});
-function renderMenu(){const d=today(),t=num('daily.'+d);
+function renderMenu(){const d=today(),t=num('daily.'+d),live=!!(S.p&&!S.solved);
+  $('resume').hidden=!live;if(live)$('resumeInfo').textContent=(S.mode.daily?'Daily · '+niceDate(S.mode.daily):`${S.mode.size}×${S.mode.size}`)+(showTimer?' · '+fmt(elapsed()):'');
   $('dailyDate').textContent=`${niceDate(d,true)} · ${DAILY}×${DAILY}`;$('dailyPill').textContent=t==null?'Play':'✓ '+fmt(t);
   $('sizes').innerHTML=SIZES.map(s=>{const b=num('best.'+s);return`<button class="card" data-s="${s}"><b>${s}×${s}</b><span>${b==null?LABEL[s]:'Best '+fmt(b)}</span></button>`}).join('');
   $('autoxMenu').checked=autoX;setPiece(piece)}
 $('sizes').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)open({size:+b.dataset.s})});
 $('daily').addEventListener('click',()=>{const d=today();if(S.mode.daily===d&&S.p&&!S.solved)show('game');else open({daily:d})});
 $('back').addEventListener('click',()=>show('menu'));
+$('resume').addEventListener('click',()=>show('game'));
 $('autoxMenu').addEventListener('change',e=>setAutoX(e.target.checked));
 $('pieces').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)setPiece(b.dataset.p)});
 $('pieces').innerHTML=PIECES.map(q=>`<button data-p="${q[0]}"><canvas width="76" height="76"></canvas>${q[1]}</button>`).join('');
@@ -447,10 +455,10 @@ document.addEventListener('visibilitychange',()=>{document.hidden?pause():start(
 
 // ---------- boot / hot reload ----------
 function boot(d){
-  if(d&&d.p&&d.marks&&d.p.sol){S={...S,...d,hints:d.hints||0};undo=[];S.marks.forEach((v,i)=>v===2&&born.set(i,-1e9));if(S.solved)winAt=-1e9;
+  if(d&&d.p&&d.marks&&d.p.sol){S={...S,...d,hints:d.hints||0,misses:d.misses||0};undo=[];S.marks.forEach((v,i)=>v===2&&born.set(i,-1e9));if(S.solved)winAt=-1e9;
     show(S.view==='menu'?'menu':'game');$('spin').hidden=true;$('board').hidden=false;renderFoot();renderBar();resize()}
   else open({daily:today()})}
-window.claude?.hot?.snapshot?.(()=>({view:S.view,mode:S.mode,p:S.p,marks:S.marks,solved:S.solved,newBest:S.newBest,acc:elapsed(),hints:S.hints,cheer:S.cheer}));
+window.claude?.hot?.snapshot?.(()=>({view:S.view,mode:S.mode,p:S.p,marks:S.marks,solved:S.solved,newBest:S.newBest,acc:elapsed(),hints:S.hints,cheer:S.cheer,misses:S.misses}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 }
 </script>
