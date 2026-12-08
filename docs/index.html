@@ -114,7 +114,7 @@ details li{margin:4px 0}
           <li>Tap a cell once to mark it ×, twice for an animal, three times to clear.</li>
           <li>Drag across cells to mark many × at once. Drag from a × to erase them.</li>
           <li>Hint fixes a mistake if you have one, otherwise it places one correct animal. Solves with hints don't count toward best times.</li>
-          <li>Every puzzle has exactly one solution, reachable by logic alone.</li>
+          <li>Every puzzle has exactly one solution, reachable by logic alone. If a color, row or column runs out of room, it gets hatched: one of your animals is in the wrong spot.</li>
           <li>Pick your animal and turn the timer or Auto × on or off under Settings.</li>
         </ul>
       </details>
@@ -123,7 +123,8 @@ details li{margin:4px 0}
 </div>
 <script>
 {
-const PAL=['#D9483B','#EE8434','#E5B82A','#8DB83C','#2E9E62','#1FA3A0','#3B8FD9','#5561C9','#8E59C9','#C94F9B','#9A6A47','#6E7F8D'];
+const PAL=['#C4372B','#DC6A1C','#D29E12','#6F9E24','#1F7F4A','#10857F','#2A6FBA','#3F49AE','#7340B0','#A8357E','#7E5029','#566776'];
+const lum=h=>{const v=[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)/255);return .2126*v[0]+.7152*v[1]+.0722*v[2]};
 const INK='#1F1D2B',GOLD='#C9962E',RED='#E03B3B',DAILY=8,SIZES=[6,7,8,9,10,11,12];
 const LABEL={6:'Easy',7:'Medium',8:'Hard',9:'Expert',10:'Master',11:'Grandmaster',12:'Legend'};
 const CHEERS=['Brilliant!','Nailed it!','Flawless!','Puzzle master!','Beautifully done!','Sharp thinking!','That’s how it’s done!','Superb!','Genius at work!','Wonderful!'];
@@ -163,19 +164,44 @@ function generate(n,seed){const r=rng(seed);
           if(h!==g&&connectedWithout(n,reg,g,p)){reg[p]=h;done=true;break}}
         if(done)break}
       if(!done)break}}}
-const ENGINE=[rng,shuffle,placement,grow,altSolution,connectedWithout,generate].map(f=>f.toString()).join('\n');
+// Independent double-check of a finished puzzle: every region present and in one piece,
+// the stored answer valid, and no second solution.
+function verify(p){const n=p.n,reg=p.reg,sol=p.sol;if(!reg||reg.length!==n*n||!sol||sol.length!==n)return false;
+  for(let g=0;g<n;g++){if(!reg.includes(g)||!connectedWithout(n,reg,g,-1))return false}
+  if(new Set(sol).size!==n||new Set(sol.map((c,r)=>reg[r*n+c])).size!==n)return false;
+  for(let r=1;r<n;r++)if(Math.abs(sol[r]-sol[r-1])<2)return false;
+  return !altSolution(n,reg,sol)}
+function safeGenerate(n,seed){for(let k=0;k<20;k++){const p=generate(n,seed+k*7907);if(verify(p))return p}return null}
+const ENGINE=[rng,shuffle,placement,grow,altSolution,connectedWithout,generate,verify,safeGenerate].map(f=>f.toString()).join('\n');
 let worker=null;
-try{worker=new Worker(URL.createObjectURL(new Blob([ENGINE+'\nonmessage=e=>postMessage({id:e.data.id,p:generate(e.data.n,e.data.seed)})'],{type:'text/javascript'})))}catch(e){worker=null}
+try{worker=new Worker(URL.createObjectURL(new Blob([ENGINE+'\nonmessage=e=>postMessage({id:e.data.id,p:safeGenerate(e.data.n,e.data.seed)})'],{type:'text/javascript'})))}catch(e){worker=null}
 const pending=new Map();
 if(worker){worker.onmessage=e=>{const f=pending.get(e.data.id);pending.delete(e.data.id);f&&f(e.data.p)};worker.onerror=()=>{worker=null;for(const[id,f]of pending){pending.delete(id);f(null)}}}
 let reqId=0;
-function requestPuzzle(n,seed,cb){if(!worker){setTimeout(()=>cb(generate(n,seed)),30);return}const id=++reqId;pending.set(id,p=>cb(p||generate(n,seed)));worker.postMessage({id,n,seed})}
+function requestPuzzle(n,seed,cb){const done=p=>{p=p&&verify(p)?p:safeGenerate(n,seed+1);p.col=assignColors(p);cb(p)};
+  if(!worker){setTimeout(()=>done(safeGenerate(n,seed)),30);return}const id=++reqId;pending.set(id,done);worker.postMessage({id,n,seed})}
+// Give touching regions colours that are far apart, so no two neighbours look alike.
+function assignColors(p){const n=p.n,adj=[...Array(n)].map(()=>new Set());
+  for(let i=0;i<n*n;i++){const y=i/n|0,x=i%n,g=p.reg[i];if(x+1<n&&p.reg[i+1]!==g){adj[g].add(p.reg[i+1]);adj[p.reg[i+1]].add(g)}if(y+1<n&&p.reg[i+n]!==g){adj[g].add(p.reg[i+n]);adj[p.reg[i+n]].add(g)}}
+  const rgb=PAL.map(h=>[1,3,5].map(i=>parseInt(h.slice(i,i+2),16))),dist=(a,b)=>{const A=rgb[a],B=rgb[b],r=(A[0]+B[0])/2;return Math.sqrt((2+r/256)*(A[0]-B[0])**2+4*(A[1]-B[1])**2+(2+(255-r)/256)*(A[2]-B[2])**2)};
+  const col=new Array(n).fill(-1),used=new Set(),order=[...Array(n).keys()].sort((a,b)=>adj[b].size-adj[a].size||a-b);
+  for(const g of order){let best=-1,bs=-1;
+    for(let c=0;c<PAL.length;c++){if(used.has(c))continue;let m=1e9;for(const h of adj[g])if(col[h]>=0)m=Math.min(m,dist(c,col[h]));
+      let far=1e9;for(const u of used)far=Math.min(far,dist(c,u));const score=Math.min(m,1e9)*10+Math.min(far,1e9)*.01;if(score>bs){bs=score;best=c}}
+    col[g]=best;used.add(best)}
+  return col}
 
 // ---------- rules ----------
 function conflicts(p,m){const n=p.n,gems=[],bad=new Set();m.forEach((v,i)=>v===2&&gems.push(i));
   for(let i=0;i<gems.length;i++)for(let j=i+1;j<gems.length;j++){const a=gems[i],b=gems[j],ay=a/n|0,ax=a%n,by=b/n|0,bx=b%n;
     if(ay===by||ax===bx||p.reg[a]===p.reg[b]||(Math.abs(ay-by)<=1&&Math.abs(ax-bx)<=1)){bad.add(a);bad.add(b)}}
   return bad}
+// Regions, rows or columns that have no animal and no cell left where one could go.
+function deadAreas(p,m){const n=p.n,out=ruledOut(p,m),res={regs:new Set(),rows:new Set(),cols:new Set()};
+  const hasR=new Array(n).fill(false),hasY=hasR.slice(),hasX=hasR.slice(),openR=new Array(n).fill(0),openY=openR.slice(),openX=openR.slice();
+  m.forEach((v,i)=>{const g=p.reg[i],y=i/n|0,x=i%n;if(v===2){hasR[g]=hasY[y]=hasX[x]=true}else if(!out[i]){openR[g]++;openY[y]++;openX[x]++}});
+  for(let k=0;k<n;k++){if(!hasR[k]&&!openR[k])res.regs.add(k);if(!hasY[k]&&!openY[k])res.rows.add(k);if(!hasX[k]&&!openX[k])res.cols.add(k)}
+  return res}
 function ruledOut(p,m){const n=p.n,out=new Array(n*n).fill(false);
   m.forEach((v,i)=>{if(v!==2)return;const y=i/n|0,x=i%n;
     for(let j=0;j<n*n;j++){const yy=j/n|0,xx=j%n;if(j!==i&&(yy===y||xx===x||p.reg[j]===p.reg[i]||(Math.abs(yy-y)<=1&&Math.abs(xx-x)<=1)))out[j]=true}});
@@ -196,7 +222,7 @@ let undo=[],since=0,running=false,born=new Map(),winAt=0,raf=0,gen=0,flash=null,
 const now=()=>performance.now();
 const elapsed=()=>S.acc+(running?now()-since:0);
 
-function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;S.hints=0;undo=[];born.clear();winAt=0;flash=null;cel=null;fxClear();show('game');
+function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;S.hints=0;undo=[];born.clear();winAt=0;flash=null;cel=null;fxClear();wasDead=false;clearTimeout(msgTimer);if($('msg'))$('msg').textContent='';show('game');
   const n=mode.daily?DAILY:mode.size,seed=mode.daily?+mode.daily.replace(/-/g,'')*7919:(Math.random()*2**31)|0,my=++gen;
   $('spin').hidden=false;$('board').hidden=true;renderFoot();renderBar();
   requestPuzzle(n,seed,p=>{if(my!==gen)return;S.p=p;S.marks=new Array(n*n).fill(0);
@@ -204,7 +230,7 @@ function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;
 function start(){if(!running&&!S.solved&&S.p&&S.view==='game'&&!document.hidden){running=true;since=now()}}
 function pause(){if(running){S.acc+=now()-since;running=false}}
 
-function setMarks(m){S.marks=m;const t=now();m.forEach((v,i)=>{if(v===2&&!born.has(i))born.set(i,t);if(v!==2)born.delete(i)});
+function setMarks(m){S.marks=m;checkDead();const t=now();m.forEach((v,i)=>{if(v===2&&!born.has(i))born.set(i,t);if(v!==2)born.delete(i)});
   if(m.filter(v=>v===2).length===S.p.n&&conflicts(S.p,m).size===0)win();
   renderFoot();kick()}
 function push(){undo.push(S.marks.slice());if(undo.length>500)undo.shift()}
@@ -217,6 +243,10 @@ function win(){pause();S.solved=true;winAt=now();const ms=S.acc;S.cheer=pickChee
   else if(!S.hints){const k='best.'+S.mode.size,old=num(k);if(old==null||ms<old){store.set(k,ms);S.newBest=true}}
   renderBar();celebrate()}
 function pickCheer(){const pun=PUNS[piece];return pun&&Math.random()<.35?pun[Math.random()*pun.length|0]:CHEERS[Math.random()*CHEERS.length|0]}
+let wasDead=false;
+function checkDead(){if(!S.p)return;const d=deadAreas(S.p,S.marks),any=d.regs.size+d.rows.size+d.cols.size>0;
+  if(any&&!wasDead)setTimeout(()=>say(d.regs.size?'A color has no room left, so an animal is in the wrong spot. Try Hint.':'A row or column has no room left, so an animal is in the wrong spot.'),0);
+  wasDead=any}
 function say(text){const el=$('msg');if(!el)return;el.textContent=text;clearTimeout(msgTimer);msgTimer=setTimeout(()=>{if($('msg'))$('msg').textContent=''},3500)}
 function hint(){const p=S.p;if(S.solved||!p)return;const n=p.n,sol=p.sol,m=S.marks.slice();
   const isSol=i=>sol[i/n|0]===i%n;
@@ -287,18 +317,18 @@ function drawPiece(c,x,y,r,state,kind,rot){c.save();c.translate(x,y);c.scale(r,r
   if(state==='bad')E(c,0,0,1.02,1.02,0,RED);else if(state==='gold')E(c,0,0,1.02,1.02,0,GOLD);else E(c,0,.82,.62,.13,0,'rgba(0,0,0,.22)');
   (PIECES.find(q=>q[0]===kind)||PIECES[0])[2](c);c.restore()}
 function draw(){raf=0;const p=S.p;if(!p||cv.hidden)return;const n=p.n,W=cv.width,cs=W/n,dpr=W/cv.clientWidth,t=now();
-  const pal=isDark()?PAL.map(c=>mix(c,'#26242E',.18)):PAL;
+  const pal=isDark()?PAL.map(c=>mix(c,'#26242E',.14)):PAL,colOf=g=>p.col?p.col[g]:g%PAL.length,dead=deadAreas(p,S.marks);
   const wp=S.solved?Math.min(1,(t-winAt)/700):0;let busy=wp>0&&wp<1;
   const rows=new Array(n).fill(0),cols=rows.slice(),regs=rows.slice();
   S.marks.forEach((v,i)=>{if(v===2){rows[i/n|0]++;cols[i%n]++;regs[p.reg[i]]++}});
   const bad=conflicts(p,S.marks),out=autoX&&!S.solved?ruledOut(p,S.marks):null;
-  for(let i=0;i<n*n;i++){const y=i/n|0,x=i%n,X=x*cs,Y=y*cs;let c=pal[p.reg[i]%PAL.length];if(wp)c=mix(c,'#ffffff',.15*wp);
+  for(let i=0;i<n*n;i++){const y=i/n|0,x=i%n,X=x*cs,Y=y*cs;let c=pal[colOf(p.reg[i])];if(wp)c=mix(c,'#ffffff',.15*wp);
     ctx.fillStyle=c;ctx.fillRect(X,Y,cs+.5,cs+.5);
     if(cel&&S.solved){const te=(t-cel.t0)/1000;let ov=null;
       if(cel.type==='ripple'){const d=Math.hypot(x-(n-1)/2,y-(n-1)/2),a=Math.max(0,1-Math.abs(d-(te%1.8)*n*.5)/1.3)*Math.max(0,1-te/5.4);if(a>0)ov=`rgba(255,255,255,${.6*a})`}
       else if(cel.type==='rainbow'){const a=Math.max(0,1-Math.abs((x+y)/(2*n-2)-((te%2.6)/2.4*1.6-.3))/.22)*Math.min(1,(5.4-te)/.6);if(a>0)ov=`hsla(${(x+y)*28+te*120},95%,62%,${.65*a})`}
       if(ov){ctx.fillStyle=ov;ctx.fillRect(X,Y,cs+.5,cs+.5)}}
-    if(!S.solved&&(rows[y]>1||cols[x]>1||regs[p.reg[i]]>1)){ctx.save();ctx.beginPath();ctx.rect(X,Y,cs,cs);ctx.clip();ctx.strokeStyle='rgba(20,18,30,.32)';ctx.lineWidth=cs*.06;
+    if(!S.solved&&(rows[y]>1||cols[x]>1||regs[p.reg[i]]>1||dead.rows.has(y)||dead.cols.has(x)||dead.regs.has(p.reg[i]))){ctx.save();ctx.beginPath();ctx.rect(X,Y,cs,cs);ctx.clip();ctx.strokeStyle='rgba(20,18,30,.32)';ctx.lineWidth=cs*.06;
       for(let d=-cs;d<cs;d+=cs/4){ctx.beginPath();ctx.moveTo(X+d,Y+cs);ctx.lineTo(X+d+cs,Y);ctx.stroke()}ctx.restore()}}
   ctx.strokeStyle='rgba(20,18,30,.22)';ctx.lineWidth=1*dpr;ctx.beginPath();
   for(let k=1;k<n;k++){ctx.moveTo(k*cs,0);ctx.lineTo(k*cs,W);ctx.moveTo(0,k*cs);ctx.lineTo(W,k*cs)}ctx.stroke();
@@ -308,7 +338,7 @@ function draw(){raf=0;const p=S.p;if(!p||cv.hidden)return;const n=p.n,W=cv.width
     if(y+1<n&&p.reg[(y+1)*n+x]!==g){ctx.moveTo(x*cs,(y+1)*cs);ctx.lineTo((x+1)*cs,(y+1)*cs)}}
   ctx.stroke();ctx.lineWidth=5*dpr;ctx.strokeRect(0,0,W,W);
   for(let i=0;i<n*n;i++){const cx=(i%n+.5)*cs,cy=((i/n|0)+.5)*cs,v=S.marks[i];
-    if(v===1||(v===0&&out&&out[i])){const d=cs*.11;ctx.strokeStyle=v===1?'rgba(20,18,30,.72)':'rgba(20,18,30,.34)';ctx.lineWidth=Math.max(1.5*dpr,cs*.05);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-d,cy-d);ctx.lineTo(cx+d,cy+d);ctx.moveTo(cx-d,cy+d);ctx.lineTo(cx+d,cy-d);ctx.stroke()}
+    if(v===1||(v===0&&out&&out[i])){const d=cs*.11,lt=lum(PAL[colOf(p.reg[i])])<.3;ctx.strokeStyle=lt?(v===1?'rgba(255,255,255,.85)':'rgba(255,255,255,.42)'):(v===1?'rgba(20,18,30,.75)':'rgba(20,18,30,.36)');ctx.lineWidth=Math.max(1.5*dpr,cs*.05);ctx.lineCap='round';ctx.beginPath();ctx.moveTo(cx-d,cy-d);ctx.lineTo(cx+d,cy+d);ctx.moveTo(cx-d,cy+d);ctx.lineTo(cx+d,cy-d);ctx.stroke()}
     else if(v===2){const age=(t-(born.get(i)??0))/320;if(age<1)busy=true;
       const s=age<1?.3+.7*(1-Math.exp(-age*6))+.12*Math.sin(age*Math.PI)*(1-age):1;
       let dy=0,rot=0,sc=1;
