@@ -245,10 +245,11 @@ function push(){undo.push(S.marks.slice());if(undo.length>500)undo.shift()}
 function tap(i){if(S.solved||!S.p||S.marks[i]===3)return;push();const m=S.marks.slice(),n=S.p.n;m[i]=(m[i]+1)%3;
   if(m[i]===2&&strict&&S.p.sol[i/n|0]!==i%n){m[i]=3;S.acc+=10000;S.misses++;flash={i,t:now(),bad:true};try{navigator.vibrate&&navigator.vibrate([30,40,30])}catch(e){}
     const tm=$('time');tm.classList.add('pen');tick();setTimeout(()=>tm.classList.remove('pen'),700);setMarks(m);say('Wrong spot: +10 seconds.');return}
-  try{navigator.vibrate&&navigator.vibrate(6)}catch(e){}setMarks(m)}
+  buzz(10);setMarks(m)}
 let paint=null;
 function dragStart(i){if(S.solved||!S.p)return;push();paint=S.marks[i]===1?0:1;dragOver(i)}
-function dragOver(i){if(paint==null||S.marks[i]===2||S.marks[i]===3||S.marks[i]===paint)return;const m=S.marks.slice();m[i]=paint;setMarks(m)}
+function dragOver(i){if(paint==null||S.marks[i]===2||S.marks[i]===3||S.marks[i]===paint)return;const m=S.marks.slice();m[i]=paint;buzz(10);setMarks(m)}
+function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 function win(){pause();S.solved=true;winAt=now();const ms=S.acc;S.cheer=pickCheer();
   if(S.mode.daily){if(num('daily.'+S.mode.daily)==null)store.set('daily.'+S.mode.daily,ms)}
   else if(!S.hints){const k='best.'+S.mode.size,old=num(k);if(old==null||ms<old){store.set(k,ms);S.newBest=true}}
@@ -412,7 +413,10 @@ matchMedia('(prefers-color-scheme: dark)').addEventListener('change',kick);
 const cellAt=e=>{const r=cv.getBoundingClientRect(),n=S.p.n,x=Math.floor((e.clientX-r.left)/r.width*n),y=Math.floor((e.clientY-r.top)/r.height*n);return x>=0&&y>=0&&x<n&&y<n?y*n+x:null};
 let down=null;
 cv.addEventListener('pointerdown',e=>{if(!S.p||down)return;const c=cellAt(e);if(c==null)return;down={id:e.pointerId,start:c,last:c,drag:false};try{cv.setPointerCapture(e.pointerId)}catch(_){}e.preventDefault()});
-cv.addEventListener('pointermove',e=>{if(!down||e.pointerId!==down.id)return;const c=cellAt(e);if(c==null||c===down.last)return;if(!down.drag){down.drag=true;dragStart(down.start)}dragOver(c);down.last=c});
+cv.addEventListener('pointermove',e=>{if(!down||e.pointerId!==down.id)return;const c=cellAt(e);if(c==null||c===down.last)return;if(!down.drag){down.drag=true;dragStart(down.start)}
+  const n=S.p.n,y0=down.last/n|0,x0=down.last%n,y1=c/n|0,x1=c%n,steps=Math.max(Math.abs(y1-y0),Math.abs(x1-x0));
+  for(let k=1;k<=steps;k++)dragOver(Math.round(y0+(y1-y0)*k/steps)*n+Math.round(x0+(x1-x0)*k/steps));
+  down.last=c});
 const up=e=>{if(!down||e.pointerId!==down.id)return;if(!down.drag&&e.type==='pointerup')tap(down.start);paint=null;down=null};
 cv.addEventListener('pointerup',up);cv.addEventListener('pointercancel',up);
 document.addEventListener('keydown',e=>{if(S.view==='game'&&(e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();doUndo()}});
