@@ -333,7 +333,7 @@ function draw(){raf=0;const p=S.p;if(!p||cv.hidden)return;const n=p.n,W=cv.width
   const wp=S.solved?Math.min(1,(t-winAt)/700):0;let busy=wp>0&&wp<1;
   const rows=new Array(n).fill(0),cols=rows.slice(),regs=rows.slice();
   S.marks.forEach((v,i)=>{if(v===2){rows[i/n|0]++;cols[i%n]++;regs[p.reg[i]]++}});
-  const bad=conflicts(p,S.marks),out=autoX&&!S.solved?ruledOut(p,S.marks):null;
+  const bad=conflicts(p,S.marks),out=autoX?ruledOut(p,S.marks):null;
   for(let i=0;i<n*n;i++){const y=i/n|0,x=i%n,X=x*cs,Y=y*cs;let c=pal[colOf(p.reg[i])];if(wp)c=mix(c,'#ffffff',.15*wp);
     ctx.fillStyle=c;ctx.fillRect(X,Y,cs+.5,cs+.5);
     if(cel&&S.solved){const te=(t-cel.t0)/1000;let ov=null;
