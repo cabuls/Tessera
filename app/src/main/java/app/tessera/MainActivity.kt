@@ -6,18 +6,18 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import app.tessera.ui.App
-import app.tessera.ui.TesseraTheme
 
 class MainActivity : ComponentActivity() {
-    private val vm: GameViewModel by viewModels()
+    private val game: Game by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent { TesseraTheme { App(vm) } }
+        setContent { App(game) }
     }
 
-    // Pause the timer while the app is in the background.
-    override fun onStart() { super.onStart(); vm.setForeground(true) }
-    override fun onStop() { vm.setForeground(false); super.onStop() }
+    // Pause the timer while the app is out of sight, and save the puzzle on the way out.
+    override fun onStart() { super.onStart(); game.setVisible(true) }
+    override fun onPause() { game.saveGame(); super.onPause() }
+    override fun onStop() { game.setVisible(false); super.onStop() }
 }
