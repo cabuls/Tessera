@@ -34,6 +34,9 @@ button:focus-visible,.card:focus-visible,.sw input:focus-visible+i{outline:2px s
 .time.won{color:var(--gold)}
 .time.pen{color:#E03B3B;transition:none}
 .time{transition:color .6s}
+.daybtn{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px 0 10px;margin-left:8px;border-radius:999px;border:1px solid var(--line);background:none;font-weight:600;font-size:14px;white-space:nowrap}
+.daybtn:hover{background:var(--panel)}
+.daybtn .ok{color:var(--gold)}
 .stage{flex:1;min-height:0;display:grid;place-items:center;container-type:size;position:relative}
 #fx{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
 #board{display:block;width:min(100cqw,100cqh,720px);aspect-ratio:1;touch-action:none;border-radius:14px;user-select:none}
@@ -92,6 +95,7 @@ details li{margin:4px 0}
       <button class="icon" id="back" aria-label="Menu"><svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M17 10H3M3 10l6-6M3 10l6 6"/></svg></button>
       <h1 id="title">Daily</h1>
       <span class="time" id="time">0:00</span>
+      <button class="daybtn" id="dayBtn" aria-label="Play today's daily puzzle"><svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="2.5" y="3.5" width="13" height="12" rx="2.5"/><path d="M2.5 7.5h13M6 2v3M12 2v3"/></svg><span id="dayLbl">Daily</span></button>
     </div>
     <div class="stage"><canvas id="board" aria-label="Puzzle board"></canvas><canvas id="fx" aria-hidden="true"></canvas><div class="spin" id="spin" hidden></div></div>
     <div class="foot" id="foot"></div>
@@ -230,7 +234,7 @@ let undo=[],since=0,running=false,born=new Map(),winAt=0,raf=0,gen=0,flash=null,
 const now=()=>performance.now();
 const elapsed=()=>S.acc+(running?now()-since:0);
 
-function open(mode){S.mode=mode;S.p=null;S.solved=false;S.newBest=false;S.acc=0;S.hints=0;S.misses=0;undo=[];born.clear();winAt=0;flash=null;cel=null;fxClear();wasDead=false;clearTimeout(msgTimer);if($('msg'))$('msg').textContent='';show('game');
+function open(mode){S.mode=mode;if(mode.size)store.set('lastSize',mode.size);S.p=null;S.solved=false;S.newBest=false;S.acc=0;S.hints=0;S.misses=0;undo=[];born.clear();winAt=0;flash=null;cel=null;fxClear();wasDead=false;clearTimeout(msgTimer);if($('msg'))$('msg').textContent='';show('game');
   const n=mode.daily?DAILY:mode.size,seed=mode.daily?+mode.daily.replace(/-/g,'')*7919:(Math.random()*2**31)|0,my=++gen;
   $('spin').hidden=false;$('board').hidden=true;renderFoot();renderBar();
   requestPuzzle(n,seed,p=>{if(my!==gen)return;S.p=p;S.marks=new Array(n*n).fill(0);
@@ -428,7 +432,8 @@ function setAutoX(on){autoX=on;store.set('autox',on?1:0);for(const id of ['autox
 function setStrict(on){strict=on;store.set('strict',on?1:0);$('strictMenu').checked=on}
 function setTimer(on){showTimer=on;store.set('timer',on?1:0);$('time').style.visibility=on?'':'hidden';$('timerMenu').checked=on}
 function setPiece(k){piece=k;store.set('piece',k);document.querySelectorAll('#pieces button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===k));kick()}
-function renderBar(){$('title').textContent=S.mode.daily?'Daily · '+niceDate(S.mode.daily):`${S.mode.size}×${S.mode.size}`;$('time').classList.toggle('won',S.solved);tick()}
+function renderBar(){const db=$('dayBtn');db.hidden=!!S.mode.daily;if(!S.mode.daily){const done=num('daily.'+today())!=null;$('dayLbl').innerHTML=done?'Daily <span class="ok">✓</span>':'Daily'}
+  $('title').textContent=S.mode.daily?'Daily · '+niceDate(S.mode.daily):`${S.mode.size}×${S.mode.size}`;$('time').classList.toggle('won',S.solved);tick()}
 function renderFoot(){const f=$('foot'),hs=(S.hints?` · ${S.hints} hint${S.hints>1?'s':''}`:'')+(S.misses?` · ${S.misses} miss${S.misses>1?'es':''} (+${S.misses*10}s)`:'');
   if(S.solved){f.innerHTML=`<p class="won-msg"></p><p class="won-sub">${S.newBest?'New best · ':'Solved in '}${fmt(S.acc)}${hs}</p><div class="row"><button class="btn" data-a="menu">Menu</button><button class="btn solid" data-a="next">${S.mode.daily?'Practice '+DAILY+'×'+DAILY:'Next puzzle'}</button></div>`;f.querySelector('.won-msg').textContent=S.cheer||'Solved!';return}
   const keep=$('msg')?.textContent||'';
@@ -446,6 +451,7 @@ function renderMenu(){const d=today(),t=num('daily.'+d),live=!!(S.p&&!S.solved);
 $('sizes').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(b)open({size:+b.dataset.s})});
 $('daily').addEventListener('click',()=>{const d=today();if(S.mode.daily===d&&S.p&&!S.solved)show('game');else open({daily:d})});
 $('back').addEventListener('click',()=>show('menu'));
+$('dayBtn').addEventListener('click',()=>{const d=today();if(!(S.mode.daily===d&&S.p&&!S.solved))open({daily:d})});
 $('resume').addEventListener('click',()=>show('game'));
 $('autoxMenu').addEventListener('change',e=>setAutoX(e.target.checked));
 $('pieces').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(b)setPiece(b.dataset.p)});
@@ -463,7 +469,7 @@ document.addEventListener('visibilitychange',()=>{document.hidden?pause():start(
 function boot(d){
   if(d&&d.p&&d.marks&&d.p.sol){S={...S,...d,hints:d.hints||0,misses:d.misses||0};undo=[];S.marks.forEach((v,i)=>v===2&&born.set(i,-1e9));if(S.solved)winAt=-1e9;
     show(S.view==='menu'?'menu':'game');$('spin').hidden=true;$('board').hidden=false;renderFoot();renderBar();resize()}
-  else open({daily:today()})}
+  else{const ls=num('lastSize');open({size:SIZES.includes(ls)?ls:8})}}
 window.claude?.hot?.snapshot?.(()=>({view:S.view,mode:S.mode,p:S.p,marks:S.marks,solved:S.solved,newBest:S.newBest,acc:elapsed(),hints:S.hints,cheer:S.cheer,misses:S.misses}));
 window.claude?.hot?.ready?window.claude.hot.ready(boot):boot(window.claude?.hot?.data??{});
 }
